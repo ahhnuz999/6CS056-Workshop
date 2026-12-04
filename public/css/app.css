@@ -72,6 +72,11 @@ body {
     color: #137333;
 }
 
+.alert-error {
+    background: #fce8e6;
+    color: #c5221f;
+}
+
 table {
     border-collapse: collapse;
     width: 100%;
