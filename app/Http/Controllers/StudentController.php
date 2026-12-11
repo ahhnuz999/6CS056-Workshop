@@ -2,45 +2,78 @@
 
 namespace App\Http\Controllers;
 
-use Illuminate\Http\Request;
 use App\Models\Student;
+use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
 
 class StudentController extends Controller
 {
-    public function index() {
-
-        return view('student.list', [
-            'students' => Student::all(),
-        ]);
-
+    public function index()
+    {
+        return view('student.list');
     }
 
-    public function show(Student $student) {
+    public function data(Request $request)
+    {
+        $search = trim((string) $request->query('search', ''));
+        $page = max(1, $request->integer('page', 1));
+        $pageSize = 10;
+
+        $query = Student::query();
+
+        if ($search !== '') {
+            $escapedSearch = addcslashes($search, '%_\\');
+            $query->where(function ($query) use ($escapedSearch) {
+                $query->where('name', 'like', '%'.$escapedSearch.'%')
+                    ->orWhere('email', 'like', '%'.$escapedSearch.'%')
+                    ->orWhere('phone', 'like', '%'.$escapedSearch.'%');
+            });
+        }
+
+        $total = $query->count();
+        $students = (clone $query)
+            ->latest()
+            ->take($pageSize)
+            ->skip(($page - 1) * $pageSize)
+            ->get();
+
+        return response()->json([
+            'students' => $students,
+            'current_page' => $page,
+            'last_page' => max(1, (int) ceil($total / $pageSize)),
+        ]);
+    }
+
+    public function show(Student $student)
+    {
 
         return view('student.detail', [
             'student' => $student,
         ]);
     }
 
-    public function create() {
-        return view ('student.create');
+    public function create()
+    {
+        return view('student.create');
     }
 
-    public function store(Request $request) {
+    public function store(Request $request)
+    {
         $student = Student::create($request->validate($this->rules()));
 
         return redirect()->route('students.index')->with('success', "Student {$student->name} created successfully");
     }
 
-    public function edit(Student $student) {
+    public function edit(Student $student)
+    {
 
         return view('student.edit', [
             'student' => $student,
         ]);
-    } 
+    }
 
-    public function update(Request $request, Student $student) {
+    public function update(Request $request, Student $student)
+    {
 
         $student->update($request->validate($this->rules($student)));
 
@@ -48,14 +81,16 @@ class StudentController extends Controller
 
     }
 
-    public function destroy(Student $student) {
+    public function destroy(Student $student)
+    {
 
         $student->delete();
 
         return redirect()->route('students.index')->with('sucess', 'Student Deleted Successfully.');
     }
 
-    private function rules(?Student $student = null): array {
+    private function rules(?Student $student = null): array
+    {
         return [
             'name' => 'required|string|max:255',
             'email' => ['required', 'email', 'max:255', Rule::unique('students')->ignore($student?->id),
@@ -65,5 +100,4 @@ class StudentController extends Controller
             'date_of_birth' => 'nullable|date',
         ];
     }
-
 }

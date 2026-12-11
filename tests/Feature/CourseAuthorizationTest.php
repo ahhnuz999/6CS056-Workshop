@@ -62,6 +62,17 @@ class CourseAuthorizationTest extends TestCase
         ]);
     }
 
+    public function test_different_users_can_create_courses_with_the_same_name(): void
+    {
+        $firstOwner = User::factory()->create();
+        $secondOwner = User::factory()->create();
+
+        $this->createCourse($firstOwner, 'Shared name');
+        $this->createCourse($secondOwner, 'Shared name');
+
+        $this->assertDatabaseCount('courses', 2);
+    }
+
     public function test_administrators_can_manage_another_users_course(): void
     {
         $admin = User::factory()->create(['role' => 'admin']);
@@ -104,7 +115,58 @@ class CourseAuthorizationTest extends TestCase
         $this->actingAs(User::factory()->create())
             ->get(route('students.index'))
             ->assertOk()
-            ->assertSee('Shared Student');
+            ->assertDontSee('Shared Student')
+            ->assertSee('student-table-body');
+    }
+
+    public function test_course_search_respects_course_ownership(): void
+    {
+        $owner = User::factory()->create();
+        $otherUser = User::factory()->create();
+        $ownedCourse = $this->createCourse($owner, 'Laravel Basics');
+        $otherCourse = $this->createCourse($otherUser, 'Laravel Advanced');
+
+        $this->actingAs($owner)
+            ->getJson(route('courses.search', ['search' => 'Laravel']))
+            ->assertOk()
+            ->assertJsonCount(1)
+            ->assertJsonFragment(['id' => $ownedCourse->id, 'name' => 'Laravel Basics'])
+            ->assertJsonMissing(['id' => $otherCourse->id]);
+
+        $this->actingAs(User::factory()->create(['role' => 'admin']))
+            ->getJson(route('courses.search', ['search' => 'Laravel']))
+            ->assertOk()
+            ->assertJsonCount(2);
+    }
+
+    public function test_student_data_supports_search_and_pagination(): void
+    {
+        for ($index = 1; $index <= 12; $index++) {
+            Student::create([
+                'name' => "Student {$index}",
+                'email' => "student{$index}@example.com",
+                'phone' => "555-{$index}",
+            ]);
+        }
+
+        Student::create([
+            'name' => 'John Search',
+            'email' => 'john@example.com',
+            'phone' => '555-JOHN',
+        ]);
+
+        $this->actingAs(User::factory()->create())
+            ->getJson(route('students.data', ['page' => 1]))
+            ->assertOk()
+            ->assertJsonCount(10, 'students')
+            ->assertJsonPath('current_page', 1)
+            ->assertJsonPath('last_page', 2);
+
+        $this->getJson(route('students.data', ['search' => 'john', 'page' => 1]))
+            ->assertOk()
+            ->assertJsonCount(1, 'students')
+            ->assertJsonFragment(['name' => 'John Search'])
+            ->assertJsonPath('last_page', 1);
     }
 
     private function createCourse(User $owner, string $name): Course
