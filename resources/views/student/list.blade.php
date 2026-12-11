@@ -5,6 +5,15 @@
         Create Student
     </a>
 
+    <div class="form-group">
+        <label for="student-search">Search Students</label>
+        <input
+            type="search"
+            id="student-search"
+            placeholder="Search students..."
+        >
+    </div>
+
     <table>
         <thead>
             <tr>
@@ -17,28 +26,115 @@
             </tr>
         </thead>
 
-        <tbody>
-            @forelse($students as $student)
+        <tbody id="student-table-body"></tbody>
+    </table>
+
+    <div id="student-pagination">
+        <button type="button" id="student-previous" disabled>Previous</button>
+        <span id="student-page">Page 1</span>
+        <button type="button" id="student-next">Next</button>
+    </div>
+
+    <script>
+        let currentStudentPage = 1;
+        let lastStudentPage = 1;
+        let studentController = null;
+        let studentSearchTimeout;
+
+        function escapeHtml(value) {
+            const element = document.createElement('span');
+            element.textContent = value ?? '';
+            return element.innerHTML;
+        }
+
+        async function loadStudents(page = 1) {
+            if (studentController) {
+                studentController.abort();
+            }
+
+            studentController = new AbortController();
+            const search = document.querySelector('#student-search').value;
+            const params = new URLSearchParams({ page });
+
+            if (search) {
+                params.set('search', search);
+            }
+
+            try {
+                const response = await fetch(`{{ route('students.data') }}?${params}`, {
+                    signal: studentController.signal,
+                });
+
+                if (!response.ok) {
+                    throw new Error(`Student request failed with status ${response.status}`);
+                }
+
+                const data = await response.json();
+                document.querySelector('#student-table-body').innerHTML = renderStudents(data);
+                currentStudentPage = data.current_page;
+                lastStudentPage = data.last_page;
+                updateStudentPagination(currentStudentPage, lastStudentPage);
+            } catch (error) {
+                if (error.name === 'AbortError') {
+                    return;
+                }
+
+                document.querySelector('#student-table-body').innerHTML =
+                    '<tr><td colspan="6">Unable to load students. Please try again.</td></tr>';
+            }
+        }
+
+        function renderStudents(data) {
+            if (data.students.length === 0) {
+                return '<tr><td colspan="6">No students found.</td></tr>';
+            }
+
+            return data.students.map(student => `
                 <tr>
-                    <td>{{ $student->id }}</td>
-                    <td>{{ $student->name }}</td>
-                    <td>{{ $student->email }}</td>
-                    <td>{{ $student->phone }}</td>
-                    <td>{{ $student->date_of_birth }}</td>
-
+                    <td>${escapeHtml(student.id)}</td>
+                    <td>${escapeHtml(student.name)}</td>
+                    <td>${escapeHtml(student.email)}</td>
+                    <td>${escapeHtml(student.phone)}</td>
+                    <td>${escapeHtml(student.date_of_birth)}</td>
                     <td>
-                        <a href="{{ route('students.show', $student) }}">View</a>
-
-                        <a href="{{ route('students.edit', $student) }}">Edit</a>
-
-                        <x-delete-form :action="route('students.destroy', $student)" />
+                        <a href="/students/${student.id}">View</a>
+                        <a href="/students/${student.id}/edit">Edit</a>
                     </td>
                 </tr>
-            @empty
-                <tr>
-                    <td colspan="6">No students found.</td>
-                </tr>
-            @endforelse
-        </tbody>
-    </table>
+            `).join('');
+        }
+
+        function updateStudentPagination(currentPage, lastPage) {
+            const previousButton = document.querySelector('#student-previous');
+            const nextButton = document.querySelector('#student-next');
+            const pageLabel = document.querySelector('#student-page');
+
+            previousButton.disabled = currentPage === 1;
+            nextButton.disabled = currentPage === lastPage;
+            pageLabel.textContent = `Page ${currentPage}`;
+        }
+
+        document.addEventListener('DOMContentLoaded', function () {
+            loadStudents(1);
+
+            document.querySelector('#student-next').addEventListener('click', function () {
+                if (currentStudentPage < lastStudentPage) {
+                    loadStudents(currentStudentPage + 1);
+                }
+            });
+
+            document.querySelector('#student-previous').addEventListener('click', function () {
+                if (currentStudentPage > 1) {
+                    loadStudents(currentStudentPage - 1);
+                }
+            });
+
+            document.querySelector('#student-search').addEventListener('input', function () {
+                clearTimeout(studentSearchTimeout);
+                studentSearchTimeout = setTimeout(() => {
+                    loadStudents(1);
+                }, 300);
+            });
+        });
+    </script>
 </x-layouts.app>
