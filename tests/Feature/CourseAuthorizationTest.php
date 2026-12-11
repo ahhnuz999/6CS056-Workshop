@@ -62,6 +62,17 @@ class CourseAuthorizationTest extends TestCase
         ]);
     }
 
+    public function test_different_users_can_create_courses_with_the_same_name(): void
+    {
+        $firstOwner = User::factory()->create();
+        $secondOwner = User::factory()->create();
+
+        $this->createCourse($firstOwner, 'Shared name');
+        $this->createCourse($secondOwner, 'Shared name');
+
+        $this->assertDatabaseCount('courses', 2);
+    }
+
     public function test_administrators_can_manage_another_users_course(): void
     {
         $admin = User::factory()->create(['role' => 'admin']);
